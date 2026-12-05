@@ -1,6 +1,6 @@
 PYTHON = .venv/bin/python
 
-.PHONY: install examples run worker worker-once test lint
+.PHONY: install examples run worker worker-once test lint coverage
 
 install:
 	python3 -m venv .venv
@@ -20,6 +20,10 @@ worker-once:
 
 test:
 	$(PYTHON) -m pytest -q
+
+coverage:
+	$(PYTHON) -m coverage run --branch --source=src -m pytest -q
+	$(PYTHON) -m coverage report -m --fail-under=100
 
 lint:
 	$(PYTHON) -m pycodestyle src examples tests --max-line-length=80

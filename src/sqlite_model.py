@@ -49,7 +49,7 @@ def _where(filters: dict | None, allowed: set[str],
 
 
 class SQLiteModel:
-    """Тот же интерфейс, что InMemoryModel, с хранением на диске."""
+    """Хранение связанных записей Member, Query и Response на диске."""
 
     def __init__(self, path: str | Path) -> None:
         if str(path) != ":memory:":

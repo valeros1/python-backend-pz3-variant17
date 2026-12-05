@@ -14,10 +14,12 @@ HTTP API принимает задачи преобразования GIF в Web
 make install
 make test
 make lint
+make coverage
 ```
 
-`make test` проверяет конвертер, SQLite-модель и передачу двух GIF через
-HTTP API отдельному процессу worker. Входные GIF создаются кодом;
+`make test` проверяет конвертер, SQLite-модель, HTTP API, SSE-клиент и
+отдельный worker. `make coverage` выводит отчёт по ветвям кода `src` и
+завершается ошибкой, если покрытие меньше 100%. Входные GIF создаются кодом;
 бинарные файлы в Git не хранятся.
 
 ## Настройки
@@ -96,11 +98,13 @@ make worker
 | Файл | Назначение |
 | --- | --- |
 | `src/server.py` | HTTP-маршруты; `POST /api/submit-query` только сохраняет Query |
+| `src/model.py` | Типы записей Member, Query, Response и ReportRow |
 | `src/sqlite_model.py` | Таблицы `members`, `queries`, `responses` и операции с ними |
 | `src/worker.py` | Опрос базы, запуск конвертера, сохранение результата, журнал stdout |
 | `src/converter.py` | Чтение GIF из stdin и вывод WebM в stdout через FFmpeg |
 | `src/client.py` | Методы Python-клиента для существующего XML API |
 | `examples/async_demo.py` | Ожидание результата через SSE и сохранение WebM |
+| `tests/` | Интеграционные проверки и другие сценарии покрытия ветвей |
 | `src/config.py` | Загрузка и проверка настроек |
 | `examples/worker_demo.py` | Отправка двух GIF и сохранение двух WebM |
 

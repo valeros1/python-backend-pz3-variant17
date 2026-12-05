@@ -10,7 +10,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from src.config import Settings, load_settings
-from src.model import InMemoryModel, ModelError
+from src.model import ModelError
 from src.sqlite_model import SQLiteModel
 from src.xml_codec import XmlError, parse_fields, render_xml
 
@@ -49,7 +49,7 @@ def _register_error_handlers(app: FastAPI) -> None:
                         status_code=400, media_type="application/xml")
 
 
-def _register_member_routes(app: FastAPI, model: InMemoryModel | SQLiteModel,
+def _register_member_routes(app: FastAPI, model: SQLiteModel,
                             authenticate: Callable) -> None:
     @app.post("/api/submit-member", dependencies=[Depends(authenticate)])
     async def submit_member(request: Request) -> Response:
@@ -76,7 +76,7 @@ def _register_member_routes(app: FastAPI, model: InMemoryModel | SQLiteModel,
 
 
 def _register_submit_query_route(app: FastAPI,
-                                 model: InMemoryModel | SQLiteModel,
+                                 model: SQLiteModel,
                                  authenticate: Callable) -> None:
     @app.post("/api/submit-query", dependencies=[Depends(authenticate)])
     async def submit_query(request: Request) -> Response:
@@ -91,17 +91,17 @@ def _register_submit_query_route(app: FastAPI,
 
 
 def _register_query_events_route(app: FastAPI,
-                                 model: InMemoryModel | SQLiteModel,
+                                 model: SQLiteModel,
                                  authenticate: Callable,
                                  poll_interval: float) -> None:
     @app.get("/api/query-events/{identifier}",
              dependencies=[Depends(authenticate)])
-    async def query_events(identifier: int, request: Request) -> Response:
+    async def query_events(identifier: int) -> Response:
         model.get_query(identifier)
 
         async def events():
             previous = None
-            while not await request.is_disconnected():
+            while True:
                 responses = model.collect_response(identifier)
                 query = model.get_query(identifier)
                 status = (responses[-1].status if responses else
@@ -117,7 +117,7 @@ def _register_query_events_route(app: FastAPI,
                                  headers={"Cache-Control": "no-cache"})
 
 
-def _register_query_routes(app: FastAPI, model: InMemoryModel | SQLiteModel,
+def _register_query_routes(app: FastAPI, model: SQLiteModel,
                            authenticate: Callable) -> None:
     @app.get("/api/discard-query", dependencies=[Depends(authenticate)])
     def discard_query(identifier: int) -> Response:
@@ -138,7 +138,7 @@ def _register_query_routes(app: FastAPI, model: InMemoryModel | SQLiteModel,
 
 
 def _register_result_routes(app: FastAPI,
-                            model: InMemoryModel | SQLiteModel,
+                            model: SQLiteModel,
                             authenticate: Callable) -> None:
     @app.post("/api/collect-response/{query}",
               dependencies=[Depends(authenticate)])
@@ -152,7 +152,7 @@ def _register_result_routes(app: FastAPI,
 
 
 def create_app(settings: Settings | None = None,
-               model: InMemoryModel | SQLiteModel | None = None) -> FastAPI:
+               model: SQLiteModel | None = None) -> FastAPI:
     """Создать независимый экземпляр API для сервера или теста."""
     settings = settings or load_settings()
     owns_model = model is None

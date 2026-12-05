@@ -33,7 +33,7 @@ def _decode(response: httpx.Response):
 
 
 class ApiClient:
-    """Методы названы так же, как операции InMemoryModel."""
+    """XML-методы HTTP API для записей SQLite."""
 
     def __init__(self, username: str, password: str,
                  base_url: str = "http://127.0.0.1:8000",
