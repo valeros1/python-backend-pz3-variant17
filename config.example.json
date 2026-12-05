@@ -1,0 +1,7 @@
+{
+  "username": "student",
+  "password": "change-me",
+  "test_mode": false,
+  "database": "build/app.sqlite3",
+  "poll_interval": 1
+}
