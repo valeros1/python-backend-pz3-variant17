@@ -143,6 +143,10 @@ class InMemoryModel:
         return [item for item in self.queries.values()
                 if item.member == member and _matching(item, filters or {})]
 
+    def get_query(self, identifier: int) -> Query:
+        """Получить состояние одной задачи."""
+        return self._find(self.queries, identifier, "Query")
+
     def adjust_query(self, identifier: int, changes: dict) -> Query:
         record = self._find(self.queries, identifier, "Query")
         allowed = {"datetime": int, "argument": str, "member": int,

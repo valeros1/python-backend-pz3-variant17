@@ -178,6 +178,11 @@ class SQLiteModel:
             rows = self.connection.execute(sql, parameters).fetchall()
         return [Query(**dict(row)) for row in rows]
 
+    def get_query(self, identifier: int) -> Query:
+        """Получить состояние одной задачи."""
+        with self.lock:
+            return self._find("queries", identifier, Query)
+
     def claim_query(self, identifier: int) -> bool:
         """Пометить ожидающую задачу как выполняемую."""
         with self.lock, self.connection:

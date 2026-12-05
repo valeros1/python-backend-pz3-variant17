@@ -70,6 +70,27 @@ make worker
 клавишами `Ctrl+C`. Для одного прохода без ожидания можно использовать
 `make worker-once`.
 
+## Асинхронный клиент и SSE
+
+Запустите сервер командой `make run`. В другом терминале отправьте GIF:
+
+```bash
+.venv/bin/python -m examples.async_demo build/examples/two_frames.gif
+```
+
+Можно указать путь к своему GIF. Пример создаст `Query` и будет ждать
+события SSE. Чтобы увидеть `SSE: pending`, запустите worker в третьем
+терминале после отправки файла:
+
+```bash
+make worker
+```
+
+После события `SSE: done` клиент получит `Response` и запишет видео в
+`build/examples/async-two_frames.webm`. Для своего GIF имя результата
+строится из имени входного файла. SSE сообщает состояние задачи по одному
+открытому HTTP-соединению; преобразование выполняет тот же worker.
+
 ## Устройство
 
 | Файл | Назначение |
@@ -79,6 +100,7 @@ make worker
 | `src/worker.py` | Опрос базы, запуск конвертера, сохранение результата, журнал stdout |
 | `src/converter.py` | Чтение GIF из stdin и вывод WebM в stdout через FFmpeg |
 | `src/client.py` | Методы Python-клиента для существующего XML API |
+| `examples/async_demo.py` | Ожидание результата через SSE и сохранение WebM |
 | `src/config.py` | Загрузка и проверка настроек |
 | `examples/worker_demo.py` | Отправка двух GIF и сохранение двух WebM |
 

@@ -1,11 +1,12 @@
 """HTTP API для постановки задач преобразования в очередь SQLite."""
 
+import asyncio
 import base64
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from src.config import Settings, load_settings
@@ -89,6 +90,33 @@ def _register_submit_query_route(app: FastAPI,
         return _xml("query", query)
 
 
+def _register_query_events_route(app: FastAPI,
+                                 model: InMemoryModel | SQLiteModel,
+                                 authenticate: Callable,
+                                 poll_interval: float) -> None:
+    @app.get("/api/query-events/{identifier}",
+             dependencies=[Depends(authenticate)])
+    async def query_events(identifier: int, request: Request) -> Response:
+        model.get_query(identifier)
+
+        async def events():
+            previous = None
+            while not await request.is_disconnected():
+                responses = model.collect_response(identifier)
+                query = model.get_query(identifier)
+                status = (responses[-1].status if responses else
+                          "running" if query.executing else "pending")
+                if status != previous:
+                    yield f"data: {status}\n\n"
+                    previous = status
+                if responses:
+                    return
+                await asyncio.sleep(poll_interval)
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache"})
+
+
 def _register_query_routes(app: FastAPI, model: InMemoryModel | SQLiteModel,
                            authenticate: Callable) -> None:
     @app.get("/api/discard-query", dependencies=[Depends(authenticate)])
@@ -143,6 +171,8 @@ def create_app(settings: Settings | None = None,
     _register_member_routes(app, model, authenticate)
     _register_submit_query_route(app, model, authenticate)
     _register_query_routes(app, model, authenticate)
+    _register_query_events_route(app, model, authenticate,
+                                 settings.poll_interval)
     _register_result_routes(app, model, authenticate)
     return app
 

@@ -1,6 +1,7 @@
 """Клиент десяти XML-методов HTTP API варианта 17."""
 
 import base64
+from collections.abc import Callable
 from http import HTTPStatus
 import xml.etree.ElementTree as element_tree
 
@@ -20,6 +21,15 @@ def _record(element: element_tree.Element) -> dict:
         result[child.tag] = (int(value) if child.tag in INTEGER_FIELDS
                              else value)
     return result
+
+
+def _decode(response: httpx.Response):
+    if response.status_code != HTTPStatus.OK:
+        raise ApiError(f"HTTP {response.status_code}: {response.text}")
+    document = element_tree.fromstring(response.content)
+    if document.tag in {"members", "queries", "responses", "report"}:
+        return [_record(item) for item in document.findall("item")]
+    return _record(document)
 
 
 class ApiClient:
@@ -43,12 +53,7 @@ class ApiClient:
             method, path, auth=self.auth, content=content, params=params,
             headers={"Content-Type": "application/xml"},
         )
-        if response.status_code != HTTPStatus.OK:
-            raise ApiError(f"HTTP {response.status_code}: {response.text}")
-        document = element_tree.fromstring(response.content)
-        if document.tag in {"members", "queries", "responses", "report"}:
-            return [_record(item) for item in document.findall("item")]
-        return _record(document)
+        return _decode(response)
 
     def submit_member(self, ip: str, locale: str, platform: str,
                       datetime: int | None = None) -> dict:
@@ -96,3 +101,56 @@ class ApiClient:
 
     def collect_report(self) -> list[dict]:
         return self._call("POST", "/api/collect-report")
+
+
+class AsyncApiClient:
+    """Создать задачу и дождаться результата через SSE."""
+
+    def __init__(self, username: str, password: str,
+                 base_url: str = "http://127.0.0.1:8000",
+                 transport: httpx.AsyncClient | None = None) -> None:
+        self.transport = transport or httpx.AsyncClient(
+            base_url=base_url, timeout=None,
+        )
+        self.owns_transport = transport is None
+        self.auth = (username, password)
+
+    async def close(self) -> None:
+        if self.owns_transport:
+            await self.transport.aclose()
+
+    async def submit_and_wait(self, gif: bytes, member: int,
+                              description: str,
+                              on_status: Callable[[str], None] | None = None
+                              ) -> dict:
+        fields = {"argument": base64.b64encode(gif).decode("ascii"),
+                  "member": member, "description": description}
+        response = await self.transport.post(
+            "/api/submit-query", auth=self.auth,
+            content=render_xml("query", fields),
+            headers={"Content-Type": "application/xml"},
+        )
+        identifier = _decode(response)["identifier"]
+        async with self.transport.stream(
+                "GET", f"/api/query-events/{identifier}", auth=self.auth,
+                headers={"Accept": "text/event-stream"}) as events:
+            if events.status_code != HTTPStatus.OK:
+                raise ApiError(f"HTTP {events.status_code} при подписке")
+            async for line in events.aiter_lines():
+                if line.startswith("data: "):
+                    status = line[6:]
+                    if on_status:
+                        on_status(status)
+                    if status in {"done", "error", "test"}:
+                        break
+            else:
+                raise ApiError("Поток событий закрыт до завершения задачи")
+        response = await self.transport.post(
+            f"/api/collect-response/{identifier}", auth=self.auth,
+            content=render_xml("filter", {}),
+            headers={"Content-Type": "application/xml"},
+        )
+        responses = _decode(response)
+        if not responses:
+            raise ApiError("Задача завершилась без Response")
+        return responses[-1]
